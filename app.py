@@ -2,9 +2,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List
+from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 
 app = FastAPI()
 
+# Enable CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -13,32 +15,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Initialize VADER sentiment analyzer
+analyzer = SentimentIntensityAnalyzer()
+
 class SentimentRequest(BaseModel):
     sentences: List[str]
 
-happy_words = {
-    "love", "great", "good", "happy", "excellent",
-    "awesome", "amazing", "fantastic", "wonderful",
-    "best", "like", "enjoy"
-}
-
-sad_words = {
-    "sad", "terrible", "bad", "awful", "hate",
-    "horrible", "worst", "angry", "upset",
-    "disappointed", "poor"
-}
-
 def get_sentiment(sentence: str) -> str:
-    text = sentence.lower()
+    score = analyzer.polarity_scores(sentence)["compound"]
 
-    happy_score = sum(1 for word in happy_words if word in text)
-    sad_score = sum(1 for word in sad_words if word in text)
-
-    if happy_score > sad_score:
+    if score >= 0.05:
         return "happy"
-    elif sad_score > happy_score:
+    elif score <= -0.05:
         return "sad"
-    return "neutral"
+    else:
+        return "neutral"
 
 @app.get("/")
 def root():
@@ -46,12 +37,12 @@ def root():
 
 @app.post("/sentiment")
 def sentiment_analysis(request: SentimentRequest):
-    return {
-        "results": [
-            {
-                "sentence": sentence,
-                "sentiment": get_sentiment(sentence)
-            }
-            for sentence in request.sentences
-        ]
-    }
+    results = [
+        {
+            "sentence": sentence,
+            "sentiment": get_sentiment(sentence)
+        }
+        for sentence in request.sentences
+    ]
+
+    return {"results": results}
